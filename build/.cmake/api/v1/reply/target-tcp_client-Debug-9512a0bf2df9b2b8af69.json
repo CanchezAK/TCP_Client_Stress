@@ -2,7 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "tcp_client"
+			"path" : "tcp_client.exe"
+		},
+		{
+			"path" : "tcp_client.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -11,6 +14,7 @@
 		"commands" : 
 		[
 			"add_executable",
+			"target_link_libraries",
 			"add_compile_options"
 		],
 		"files" : 
@@ -31,10 +35,21 @@
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 12,
+				"line" : 21,
+				"parent" : 0
+			},
+			{
+				"command" : 2,
+				"file" : 0,
+				"line" : 11,
 				"parent" : 0
 			}
 		]
+	},
+	"codemodelVersion" : 
+	{
+		"major" : 2,
+		"minor" : 9
 	},
 	"compileGroups" : 
 	[
@@ -42,26 +57,19 @@
 			"compileCommandFragments" : 
 			[
 				{
-					"fragment" : "-g"
+					"fragment" : "-g -std=gnu99"
 				},
 				{
-					"backtrace" : 2,
+					"backtrace" : 3,
 					"fragment" : "-Wall"
 				},
 				{
-					"backtrace" : 2,
+					"backtrace" : 3,
 					"fragment" : "-Wextra"
 				},
 				{
-					"backtrace" : 2,
+					"backtrace" : 3,
 					"fragment" : "-pedantic"
-				},
-				{
-					"backtrace" : 2,
-					"fragment" : "-D_POSIX_C_SOURCE=200112L"
-				},
-				{
-					"fragment" : "-std=gnu99"
 				}
 			],
 			"language" : "C",
@@ -89,14 +97,26 @@
 				"role" : "flags"
 			},
 			{
-				"fragment" : "",
-				"role" : "flags"
+				"backtrace" : 2,
+				"fragment" : "-lws2_32",
+				"role" : "libraries"
+			},
+			{
+				"fragment" : "-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32",
+				"role" : "libraries"
 			}
 		],
 		"language" : "C"
 	},
+	"linkLibraries" : 
+	[
+		{
+			"backtrace" : 2,
+			"fragment" : "ws2_32"
+		}
+	],
 	"name" : "tcp_client",
-	"nameOnDisk" : "tcp_client",
+	"nameOnDisk" : "tcp_client.exe",
 	"paths" : 
 	{
 		"build" : ".",

@@ -8,16 +8,27 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <errno.h>
+#include <signal.h>
+#include <ctype.h>
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <conio.h>
+#include <io.h>
+#pragma comment(lib, "ws2_32.lib")
+#else
+#include <unistd.h>
 #include <netdb.h>
 #include <sys/types.h>
 #include <sys/time.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <arpa/inet.h>
-#include <signal.h>
-#include <ctype.h>
+#endif
 
 #define BUF_SIZE 4096
 
@@ -27,6 +38,32 @@
 /* Флаг завершения по SIGINT */
 static volatile sig_atomic_t stop_requested = 0;
 static void handle_sigint(int sig) { (void)sig; stop_requested = 1; }
+
+static void print_socket_error(const char *label) {
+#ifdef _WIN32
+    int err = WSAGetLastError();
+    fprintf(stderr, "%s: WSA error %d\n", label, err);
+#else
+    perror(label);
+#endif
+}
+
+#ifdef _WIN32
+static long long now_ms(void) {
+    FILETIME ft;
+    ULARGE_INTEGER uli;
+    GetSystemTimeAsFileTime(&ft);
+    uli.LowPart = ft.dwLowDateTime;
+    uli.HighPart = ft.dwHighDateTime;
+    return (long long)(uli.QuadPart / 10000ULL);
+}
+#else
+static long long now_ms(void) {
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    return (long long)tv.tv_sec * 1000LL + (long long)(tv.tv_usec / 1000);
+}
+#endif
 
 int main(int argc, char *argv[]) {
     if (argc != 5) {
@@ -40,12 +77,24 @@ int main(int argc, char *argv[]) {
     const char *initial_msg = argv[4];
 
     /* Устанавливаем обработчик SIGINT */
+#ifdef _WIN32
+    signal(SIGINT, handle_sigint);
+#else
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = handle_sigint;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
     sigaction(SIGINT, &sa, NULL);
+#endif
+
+#ifdef _WIN32
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
+        print_socket_error("WSAStartup");
+        return EXIT_FAILURE;
+    }
+#endif
 
     struct addrinfo hints = {0}, *res;
     hints.ai_family = AF_UNSPEC;
@@ -54,6 +103,9 @@ int main(int argc, char *argv[]) {
     int err = getaddrinfo(server_ip, port, &hints, &res);
     if (err) {
         fprintf(stderr, "getaddrinfo: %s\n", gai_strerror(err));
+#ifdef _WIN32
+        WSACleanup();
+#endif
         return EXIT_FAILURE;
     }
 
@@ -61,14 +113,21 @@ int main(int argc, char *argv[]) {
     for (struct addrinfo *p = res; p; p = p->ai_next) {
         sock = socket(p->ai_family, p->ai_socktype, p->ai_protocol);
         if (sock < 0) continue;
-        if (connect(sock, p->ai_addr, p->ai_addrlen) == 0) break;
+        if (connect(sock, p->ai_addr, (int)p->ai_addrlen) == 0) break;
+    #ifdef _WIN32
+        closesocket(sock);
+    #else
         close(sock);
+    #endif
         sock = -1;
     }
     freeaddrinfo(res);
 
     if (sock < 0) {
-        perror("connect");
+        print_socket_error("connect");
+#ifdef _WIN32
+        WSACleanup();
+#endif
         return EXIT_FAILURE;
     }
 
@@ -76,19 +135,29 @@ int main(int argc, char *argv[]) {
     FILE *hexfile = fopen("output.hex", "w");
     if (!hexfile) {
         perror("fopen output.hex");
+    #ifdef _WIN32
+        closesocket(sock);
+        WSACleanup();
+    #else
         close(sock);
+    #endif
         return EXIT_FAILURE;
     }
 #else
     FILE *hexfile = NULL;
 #endif
 
-    if (send(sock, initial_msg, strlen(initial_msg), 0) < 0) {
-        perror("send");
+        if (send(sock, initial_msg, (int)strlen(initial_msg), 0) < 0) {
+        print_socket_error("send");
 #ifndef ENABLE_GG_MODE
         fclose(hexfile);
 #endif
+    #ifdef _WIN32
+        closesocket(sock);
+        WSACleanup();
+    #else
         close(sock);
+    #endif
         return EXIT_FAILURE;
     }
 
@@ -97,7 +166,7 @@ int main(int argc, char *argv[]) {
 
     char sendbuf[BUF_SIZE];
     fd_set fds;
-    int maxfd = sock > STDIN_FILENO ? sock : STDIN_FILENO;
+    int maxfd = sock;
 
     size_t total_bytes_received = 0;
     size_t total_packets_received = 0;
@@ -108,27 +177,54 @@ int main(int argc, char *argv[]) {
     size_t acc_len = 0, acc_cap = 0;
 
     size_t gg_count = 0;
-    struct timeval last_tv = {0,0};
+    long long last_ms = 0;
     int have_last = 0;
 #endif
 
     /* Главный цикл: выполняем до SIGINT */
     while (!stop_requested) {
         FD_ZERO(&fds);
-        FD_SET(STDIN_FILENO, &fds);
         FD_SET(sock, &fds);
 
+#ifdef _WIN32
+        struct timeval tv;
+        tv.tv_sec = 0;
+        tv.tv_usec = 100000; /* 100 ms */
+        int ret = select(0, &fds, NULL, NULL, &tv);
+#else
+        FD_SET(STDIN_FILENO, &fds);
+        maxfd = sock > STDIN_FILENO ? sock : STDIN_FILENO;
         int ret = select(maxfd + 1, &fds, NULL, NULL, NULL);
+#endif
         if (ret < 0) {
             if (errno == EINTR) {
                 /* прерывание сигналом — проверяем флаг и выходим если требуется */
                 if (stop_requested) break;
                 else continue;
             }
-            perror("select");
+            print_socket_error("select");
             break;
         }
 
+#ifdef _WIN32
+        if (_kbhit()) {
+            int r = _read(_fileno(stdin), sendbuf, BUF_SIZE);
+            if (r < 0) {
+                perror("read stdin");
+                break;
+            }
+            if (r == 0) {
+                /* EOF from stdin: закрываем только send-side, продолжаем принимать */
+                printf("EOF from stdin, closing send-side\n");
+                shutdown(sock, SD_SEND);
+            } else {
+                if (send(sock, sendbuf, r, 0) < 0) {
+                    print_socket_error("send");
+                    break;
+                }
+            }
+        }
+#else
         if (FD_ISSET(STDIN_FILENO, &fds)) {
             ssize_t r = read(STDIN_FILENO, sendbuf, BUF_SIZE);
             if (r < 0) {
@@ -139,20 +235,20 @@ int main(int argc, char *argv[]) {
                 /* EOF from stdin: закрываем только send-side, продолжаем принимать */
                 printf("EOF from stdin, closing send-side\n");
                 shutdown(sock, SHUT_WR);
-                FD_CLR(STDIN_FILENO, &fds);
             } else {
-                if (send(sock, sendbuf, r, 0) < 0) {
-                    perror("send");
+                if (send(sock, sendbuf, (int)r, 0) < 0) {
+                    print_socket_error("send");
                     break;
                 }
             }
         }
+#endif
 
         if (FD_ISSET(sock, &fds)) {
             unsigned char recvbuf[BUF_SIZE + 1];
-            ssize_t r = recv(sock, recvbuf, BUF_SIZE, 0);
+            int r = recv(sock, (char *)recvbuf, BUF_SIZE, 0);
             if (r < 0) {
-                perror("recv");
+                print_socket_error("recv");
                 break;
             }
             if (r == 0) {
@@ -168,7 +264,7 @@ int main(int argc, char *argv[]) {
             fwrite(recvbuf, 1, r, stdout);
             fflush(stdout);
 
-            for (ssize_t i = 0; i < r; ++i) {
+            for (int i = 0; i < r; ++i) {
                 fprintf(hexfile, "%02X", recvbuf[i]);
                 if ((i + 1) % 16 == 0) fprintf(hexfile, "\n");
                 else fprintf(hexfile, " ");
@@ -207,23 +303,21 @@ int main(int argc, char *argv[]) {
 
                     /* отправляем start128 */
                     const char *cmd = "start128";
-                    if (send(sock, cmd, strlen(cmd), 0) < 0) {
-                        perror("send start128");
+                    if (send(sock, cmd, (int)strlen(cmd), 0) < 0) {
+                        print_socket_error("send start128");
                         goto cleanup;
                     }
 
                     /* время в миллисекундах */
-                    struct timeval now;
-                    gettimeofday(&now, NULL);
+                    long long now = now_ms();
                     if (!have_last) {
                         printf("GG packet #1 received. (first)\n");
                         have_last = 1;
                     } else {
-                        double delta_s = (now.tv_sec - last_tv.tv_sec) + (now.tv_usec - last_tv.tv_usec) / 1e6;
-                        double delta_ms = delta_s * 1000.0;
+                        double delta_ms = (double)(now - last_ms);
                         printf("GG packet #%zu received. Interval since last: %.3f ms\n", gg_count + 1, delta_ms);
                     }
-                    last_tv = now;
+                    last_ms = now;
                     gg_count++;
                     fflush(stdout);
 
@@ -263,6 +357,11 @@ cleanup:
 #ifndef ENABLE_GG_MODE
     fclose(hexfile);
 #endif
+#ifdef _WIN32
+    closesocket(sock);
+    WSACleanup();
+#else
     close(sock);
+#endif
     return EXIT_SUCCESS;
 }

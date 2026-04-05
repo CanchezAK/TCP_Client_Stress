@@ -2,11 +2,12 @@
 	"configurations" : 
 	[
 		{
+			"abstractTargets" : [],
 			"directories" : 
 			[
 				{
 					"build" : ".",
-					"jsonFile" : "directory-.-Debug-f5ebdc15457944623624.json",
+					"jsonFile" : "directory-.-Debug-f6f22219c74102c3da70.json",
 					"minimumCMakeVersion" : 
 					{
 						"string" : "3.5"
@@ -39,7 +40,7 @@
 				{
 					"directoryIndex" : 0,
 					"id" : "tcp_client::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-tcp_client-Debug-bb48949cf47380d123bd.json",
+					"jsonFile" : "target-tcp_client-Debug-9512a0bf2df9b2b8af69.json",
 					"name" : "tcp_client",
 					"projectIndex" : 0
 				}
@@ -49,12 +50,12 @@
 	"kind" : "codemodel",
 	"paths" : 
 	{
-		"build" : "/home/canchezak/Documents/Projects/C/Projects/TCP_Client_Stress/build",
-		"source" : "/home/canchezak/Documents/Projects/C/Projects/TCP_Client_Stress"
+		"build" : "C:/Users/StageLAB/Documents/Projects/C/TCP_Client_Stress/build",
+		"source" : "C:/Users/StageLAB/Documents/Projects/C/TCP_Client_Stress"
 	},
 	"version" : 
 	{
 		"major" : 2,
-		"minor" : 3
+		"minor" : 9
 	}
 }

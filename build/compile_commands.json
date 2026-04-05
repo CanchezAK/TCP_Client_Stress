@@ -1,7 +1,8 @@
 [
 {
-  "directory": "/home/canchezak/Documents/Projects/C/Projects/TCP_Client_Stress/build",
-  "command": "gcc -g -Wall -Wextra -pedantic -D_POSIX_C_SOURCE=200112L -std=gnu99 -o CMakeFiles/tcp_client.dir/main.c.o -c /home/canchezak/Documents/Projects/C/Projects/TCP_Client_Stress/main.c",
-  "file": "/home/canchezak/Documents/Projects/C/Projects/TCP_Client_Stress/main.c"
+  "directory": "C:/Users/StageLAB/Documents/Projects/C/TCP_Client_Stress/build",
+  "command": "C:\\msys64\\mingw64\\bin\\gcc.exe   -g -std=gnu99 -Wall -Wextra -pedantic -o CMakeFiles\\tcp_client.dir\\main.c.obj -c C:\\Users\\StageLAB\\Documents\\Projects\\C\\TCP_Client_Stress\\main.c",
+  "file": "C:/Users/StageLAB/Documents/Projects/C/TCP_Client_Stress/main.c",
+  "output": "CMakeFiles/tcp_client.dir/main.c.obj"
 }
 ]
